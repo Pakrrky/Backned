@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Scanner — Event Check-in</title>
+  <script src="jsQR.js"></script>
+  <style>
+    /* เอฟเฟกต์วาบสีเขียวเมื่อสำเร็จ */
+.flash-success {
+  animation: flashGreenEffect 1.5s ease-out;
+}
+
+@keyframes flashGreenEffect {
+  0% { background-color: rgba(40, 167, 69, 0.5); } /* สีเขียวเข้มขึ้นมาแวบแรก */
+  100% { background-color: transparent; }        /* แล้วค่อยๆ จางหายไป */
+}
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f4f8; color: #1a1a2e; min-height: 100vh; }
+    nav { background: #0C447C; padding: 0 2rem; display: flex; align-items: center; }
+    nav .brand { color: #fff; font-size: 16px; font-weight: 600; padding: 16px 0; margin-right: 2rem; }
+    nav a { color: rgba(255,255,255,0.7); text-decoration: none; padding: 18px 16px; font-size: 14px; border-bottom: 3px solid transparent; }
+    nav a:hover { color: #fff; }
+    nav a.active { color: #fff; border-bottom-color: #5DCAA5; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+    h1 { font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #0C447C; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .card-title { font-size: 15px; font-weight: 600; color: #0C447C; margin-bottom: 1rem; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; }
+
+    .scan-trigger { border: 2px dashed #bee3f8; border-radius: 12px; padding: 2.5rem 1rem; text-align: center; cursor: pointer; background: #ebf8ff; }
+    .scan-trigger:hover { border-color: #185FA5; background: #dbeafe; }
+
+    #video-wrapper { display: none; position: relative; border-radius: 12px; overflow: hidden; background: #000; }
+    #scanner-video { width: 100%; display: block; max-height: 320px; object-fit: cover; }
+
+    /* canvas preview — แสดง frame ที่ jsQR กำลังประมวลผลจริง */
+    #debug-canvas {
+      width: 100%; border-radius: 8px; margin-top: 8px;
+      border: 2px solid #e2e8f0; display: none;
+      image-rendering: pixelated;
+    }
+
+    .scan-frame {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 200px; height: 200px; border-radius: 12px;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.5); pointer-events: none;
+    }
+    .scan-frame::before, .scan-frame::after,
+    .scan-frame span::before, .scan-frame span::after {
+      content: ''; position: absolute; width: 24px; height: 24px;
+      border-color: #5DCAA5; border-style: solid;
+    }
+    .scan-frame::before  { top:-3px;left:-3px;   border-width:3px 0 0 3px; border-radius:4px 0 0 0; }
+    .scan-frame::after   { top:-3px;right:-3px;  border-width:3px 3px 0 0; border-radius:0 4px 0 0; }
+    .scan-frame span::before { bottom:-3px;left:-3px;  border-width:0 0 3px 3px; border-radius:0 0 0 4px; }
+    .scan-frame span::after  { bottom:-3px;right:-3px; border-width:0 3px 3px 0; border-radius:0 0 4px 0; }
+    .scan-line {
+      position: absolute; left: 4px; right: 4px; height: 2px;
+      background: linear-gradient(90deg, transparent, #5DCAA5, transparent);
+      animation: scanDown 2s ease-in-out infinite;
+    }
+    @keyframes scanDown { 0%,100%{top:4px} 50%{top:calc(100% - 6px)} }
+
+    .status-bar {
+      margin-top: 8px; padding: 6px 12px; border-radius: 8px;
+      font-size: 12px; font-family: monospace;
+      background: #1a1a2e; color: #5DCAA5;
+      min-height: 28px;
+    }
+
+    .manual-box { margin-top: 14px; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+    .manual-box label { display: block; font-size: 13px; font-weight: 500; color: #4a5568; margin-bottom: 8px; }
+    .manual-row { display: flex; gap: 8px; }
+    input { flex: 1; padding: 9px 12px; font-size: 14px; border: 1px solid #cbd5e0; border-radius: 8px; outline: none; font-family: monospace; text-transform: uppercase; }
+    input:focus { border-color: #185FA5; box-shadow: 0 0 0 3px rgba(24,95,165,0.1); }
+
+    .btn { padding: 9px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid #cbd5e0; background: #fff; transition: .15s; }
+    .btn-primary { background: #185FA5; color: #fff; border-color: #185FA5; }
+    .btn-primary:hover { background: #0C447C; }
+    .btn-stop { color: #c53030; border-color: #feb2b2; margin-top: 8px; display:block; width:100%; }
+    .btn-stop:hover { background: #fff5f5; }
+
+    #result-idle { color:#a0aec0; text-align:center; padding:2rem; font-size:14px; }
+    .result-box { display:none; border-radius:10px; padding:1.2rem; transition: background-color 0.3s ease; }
+    .result-box.success { background:#f0fff4; border:1px solid #9ae6b4; }
+    .result-box.error   { background:#fff5f5; border:1px solid #feb2b2; }
+    .result-box.already { background:#fffbeb; border:1px solid #f6e05e; }
+    .result-status { font-size:13px; font-weight:700; margin-bottom:6px; }
+    .ok  { color:#276749; } .bad { color:#c53030; } .warn { color:#744210; }
+    .result-person { font-size:20px; font-weight:700; margin-bottom:4px; }
+    .result-info { font-size:13px; color:#4a5568; line-height:1.7; }
+    .result-time { margin-top:8px; background:rgba(0,0,0,.05); border-radius:6px; padding:5px 10px; font-size:12px; font-family:monospace; }
+    .divider { height:1px; background:#e2e8f0; margin:1.2rem 0; }
+    .hist-item { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:#f7fafc; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:6px; }
+    .badge { padding:2px 8px; border-radius:20px; font-size:11px; font-weight:600; }
+    .badge-ok   { background:#E1F5EE; color:#085041; }
+    .badge-fail { background:#FCEBEB; color:#791F1F; }
+    .badge-dup  { background:#FAEEDA; color:#633806; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">🎟 Event Check-in</div>
+  <a href="generator.html">QR Generator</a>
+  <a href="scanner.html" class="active">QR Scanner</a>
+  <a href="data.html">ข้อมูล Check-in</a>
+</nav>
+
+<div class="container">
+  <h1>📷 QR Scanner</h1>
+  <div class="grid2">
+
+    <!-- LEFT -->
+    <div class="card">
+      <div class="card-title">สแกนด้วยกล้อง</div>
+
+      <div id="scan-trigger" class="scan-trigger" onclick="startCamera()">
+        <div style="font-size:36px">📷</div>
+        <p style="margin-top:8px;font-size:14px;color:#2b6cb0;font-weight:500;">แตะเพื่อเปิดกล้องสแกน QR Code</p>
+      </div>
+
+      <div id="video-wrapper">
+        <video id="scanner-video" autoplay playsinline muted></video>
+        <div class="scan-frame"><span></span><div class="scan-line"></div></div>
+
+        <!-- hidden canvas ที่ jsQR ใช้อ่านภาพ -->
+        <canvas id="scan-canvas" style="display:none"></canvas>
+
+        <button class="btn btn-stop" onclick="stopCamera()">✕ ปิดกล้อง</button>
+      </div>
+
+      <!-- debug canvas: แสดง frame ที่กำลัง decode จริงๆ -->
+      <canvas id="debug-canvas"></canvas>
+      <div class="status-bar" id="status-bar">⏳ รอเปิดกล้อง...</div>
+
+      <div class="manual-box">
+        <label>⌨️ หรือป้อน ID ด้วยตนเอง (เช่น EVT-00001)</label>
+        <div class="manual-row">
+          <input id="manual-id" type="text" placeholder="EVT-00001"
+            onkeydown="if(event.key==='Enter')manualCheckin()">
+          <button class="btn btn-primary" onclick="manualCheckin()">Check-in</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="card">
+      <div class="card-title">ผลการ Check-in</div>
+      <div id="result-idle">รอการสแกน QR Code... 🔍</div>
+      <div id="result-box" class="result-box">
+        <div id="res-status" class="result-status"></div>
+        <div id="res-name"   class="result-person"></div>
+        <div id="res-info"   class="result-info"></div>
+        <div id="res-time"   class="result-time" style="display:none"></div>
+      </div>
+      <div class="divider"></div>
+      <div style="font-size:13px;font-weight:600;color:#4a5568;margin-bottom:8px">ประวัติล่าสุด</div>
+      <div id="history-list"><p style="font-size:13px;color:#a0aec0;text-align:center">ยังไม่มีการสแกน</p></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ==========================================
+  // 📦 ส่วนที่ 1: ระบบจัดการเสียง (เวอร์ชันอัปเกรด ดักทุกทาง)
+  // ==========================================
+  let audioCtx = null;
+
+  // ฟังก์ชันสำหรับปลุกระบบเสียงให้พร้อมใช้งาน
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      console.log("🔊 เริ่มสร้าง AudioContext สำเร็จ สถานะปัจจุบัน:", audioCtx.state);
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().then(() => {
+        console.log("🚀 ปลุกระบบเสียงสำเร็จ! สถานะกลายเป็น:", audioCtx.state);
+      });
+    }
+  }
+
+  // ฟังก์ชันสร้างเสียงบี๊บ "ติ๊ด"
+  function playSuccessSound() {
+    // ปลุกซ้ำอีกรอบเพื่อความชัวร์
+    initAudio();
+
+    if (!audioCtx || audioCtx.state === 'suspended') {
+      console.warn("⚠ ไม่สามารถเล่นเสียงได้เนื่องจาก AudioContext ยังถูกระงับ (Suspended)");
+      return;
+    }
+
+    try {
+      const oscillator = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+
+      oscillator.type = 'sine';
+      oscillator.frequency.value = 1000; // ความถี่ 1000Hz (เสียงติ๊ดใสๆ)
+      gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime); 
+
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+
+      oscillator.start();
+      oscillator.stop(audioCtx.currentTime + 0.08); // เล่นสั้นๆ 0.08 วินาที
+      console.log("🎵 สั่งเล่นเสียงติ๊ดเรียบร้อยแล้ว!");
+    } catch (e) {
+      console.error("❌ เกิดข้อผิดพลาดในการสร้างคลื่นเสียง:", e);
+    }
+  }
+
+  // ดักจับทุกพฤติกรรมของเจ้าหน้าที่หน้างาน (ขยับเมาส์, คลิก, เอาจิ้มจอ) เพื่อปลดล็อคเสียงทันที
+  document.addEventListener('click', initAudio);
+  document.addEventListener('mousemove', initAudio, { once: true }); // ขยับเมาส์ทีเดียวก็ปลดล็อคเลย
+  document.addEventListener('touchstart', initAudio);
+
+  let isProcessing = false; 
+
+  async function onScanSuccess(decodedText) {
+    if (isProcessing) return;
+    isProcessing = true;
+
+    playSuccessSound();
+
+    try {
+      const response = await fetch(`${API}/checkin`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': 'true'
+        },
+        body: JSON.stringify({ qrData: decodedText }) 
+      });
+
+      if (!response.ok) {
+        throw new Error('ไม่พบรายชื่อ หรือสแกนซ้ำ');
+      }
+
+      const data = await response.json();
+      const attendeeName = `${data.fname} ${data.lname}`;
+
+      const targetCard = document.getElementById('scanner-card'); 
+    targetCard.classList.add('flash-success');
+
+    const nameDisplay = document.getElementById('scanned-name-display');
+    nameDisplay.textContent = `เช็คอินสำเร็จ: ${attendeeName}`;
+    nameDisplay.style.color = "green";
+
+    setTimeout(() => {
+      targetCard.classList.remove('flash-success');
+      nameDisplay.textContent = "กำลังรอสแกนคิวอาร์โค้ดต่อไป...";
+      nameDisplay.style.color = "#666";
+      isProcessing = false; 
+    }, 2000); // 2000 มิลลิวินาที = 2 วินาที
+
+  } catch (error) {
+    console.error("สแกนพัง:", error);
+    const nameDisplay = document.getElementById('scanned-name-display');
+      nameDisplay.textContent = `❌ เช็คอินไม่สำเร็จ (ข้อมูลไม่ถูกต้องหรือซ้ำ)`;
+      nameDisplay.style.color = "red";
+
+      setTimeout(() => {
+        nameDisplay.textContent = "กำลังรอสแกนคิวอาร์โค้ดต่อไป...";
+        nameDisplay.style.color = "#666";
+        isProcessing = false;
+      }, 2000);
+    }
+  }
+
+  const API = 'https://flock-trickery-evacuee.ngrok-free.dev/api'; 
+
+  let scanHistory = [], videoStream = null, scanTimer = null;
+  let cooldown = false, lastId = '', frameCount = 0;
+
+  //  CAMERA
+  function startCamera() {
+    if (!navigator.mediaDevices) { alert('เบราว์เซอร์ไม่รองรับกล้อง'); return; }
+    setStatus('🔄 กำลังเปิดกล้อง...');
+
+   navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' }, // 🌟 แก้ตรงนี้: เปลี่ยนจาก 'user' เป็น 'environment' เพื่อเรียกกล้องหลัง
+        width:  { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    })
+    .then(stream => {
+      videoStream = stream;
+      const video = document.getElementById('scanner-video');
+      video.srcObject = stream;
+
+      document.getElementById('scan-trigger').style.display  = 'none';
+      document.getElementById('video-wrapper').style.display = 'block';
+      document.getElementById('debug-canvas').style.display  = 'block';
+
+      video.addEventListener('loadedmetadata', () => {
+        video.play().then(() => {
+          setStatus(`✅ กล้องพร้อม (${video.videoWidth}×${video.videoHeight}) — กำลังสแกน...`);
+          if (scanTimer) clearInterval(scanTimer);
+          scanTimer = setInterval(() => captureFrame(video), 150); // scan เร็วขึ้น 150ms
+        });
+      });
+    })
+    .catch(err => {
+      setStatus('❌ เปิดกล้องไม่ได้: ' + err.message);
+      if (err.name === 'NotAllowedError') alert('กรุณาอนุญาตกล้องในเบราว์เซอร์ แล้วลองใหม่');
+      else alert('เปิดกล้องไม่ได้: ' + err.message);
+    });
+  }
+
+  function stopCamera() {
+    if (scanTimer)   { clearInterval(scanTimer);  scanTimer = null; }
+    if (videoStream) { videoStream.getTracks().forEach(t => t.stop()); videoStream = null; }
+    document.getElementById('scan-trigger').style.display  = 'block';
+    document.getElementById('video-wrapper').style.display = 'none';
+    document.getElementById('debug-canvas').style.display  = 'none';
+    setStatus('⏹ ปิดกล้องแล้ว');
+    frameCount = 0;
+  }
+
+  //  CAPTURE + DECODE
+  function captureFrame(video) {
+    if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
+    frameCount++;
+
+    const canvas = document.getElementById('debug-canvas'); // 🌟 ใช้ debug-canvas ของคุณเหมือนเดิม
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    
+    // ตั้งค่าขนาด canvas ให้ตรงกับวิดีโอ
+    canvas.width = video.videoWidth; 
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    
+    // ดึงข้อมูลพิกเซลทั้งหมด
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    
+    // 🌟 พระเอกอยู่ตรงนี้: ส่งข้อมูลให้ jsQR และบอกให้มัน "พยายามกลับสีภาพ" เพื่อให้อ่าน QR โค้ดสีน้ำเงินได้!
+    const code = jsQR(imageData.data, imageData.width, imageData.height, {
+      inversionAttempts: "attemptBoth",
+    });
+    
+    if (code && code.data) {
+      setStatus('🟢 สแกนสำเร็จ: ' + code.data);
+      stopCamera(); 
+      processCheckIn(code.data); // 🌟 โยนรหัสที่สแกนได้ส่งไปหลังบ้าน
+    } else {
+      if (frameCount % 10 === 0) setStatus(`🔍 กำลังสแกน... (frame ${frameCount}) — จ่อ QR Code ตรงกล้อง`);
+    }
+  }
+
+  //  CHECK-IN API
+  async function processCheckIn(rawId) {
+    const id = rawId.trim().toUpperCase();
+    if (!id) return;
+    if (cooldown && id === lastId) return;
+    lastId = id; cooldown = true;
+    setTimeout(() => cooldown = false, 2000);
+
+    const timeStr = new Date().toLocaleTimeString('th-TH');
+    document.getElementById('result-idle').style.display = 'none';
+    document.getElementById('result-box').style.display  = 'block';
+
+    try {
+      const response = await fetch(`${API}/checkin/${id}`, {
+        method:  'POST',
+        headers: { 
+          'ngrok-skip-browser-warning': 'true' 
+        },
+      });
+
+      const data = await response.json();
+      console.log("📥 ข้อมูลจากหลังบ้าน:", data);
+      
+      // 🎯 เปลี่ยนมาจับคู่กับ ID จริงใน HTML ของคุณตรงนี้ครับ
+      const statusDisplay = document.getElementById('res-status');
+      const nameDisplay = document.getElementById('res-name');
+      const infoDisplay = document.getElementById('res-info');
+      const resultBox = document.getElementById('result-box'); // ใช้ตัวกล่องผลลัพธ์ทำเอฟเฟกต์วาบสีเขียว
+
+      if (data.status === 'success') {
+        // กรณีที่ 1: เช็คอินสำเร็จใหม่ๆ
+
+        const person = data.attendee || data;
+        const attendeeName = `${person.fname || ''} ${person.lname || ''}`.trim() || "ไม่ทราบชื่อ";
+        
+        if (resultBox) resultBox.className = "result-box success";
+        if (statusDisplay) {
+          statusDisplay.textContent = "🟢 เช็คอินสำเร็จ";
+          statusDisplay.className = "result-status ok";
+        }
+        if (nameDisplay) nameDisplay.textContent = attendeeName;
+        if (infoDisplay) infoDisplay.textContent = `รหัสผู้เข้าร่วม: ${id}`;
+        
+        // ทำเอฟเฟกต์วาบสีเขียวที่กล่องข้อความ
+        if (resultBox) resultBox.classList.add('flash-success');
+        
+        playSuccessSound(); // 🔊 เสียง "ติ๊ด" ทำงานแล้ว!
+        
+      } else if (data.status === 'already') {
+        // กรณีที่ 2: เคยเช็คอินไปแล้ว (ข้อมูลซ้ำ)
+        const person = data.attendee || data;
+        const attendeeName = `${person.fname || ''} ${person.lname || ''}`.trim() || "ไม่ทราบชื่อ";
+        
+        if (resultBox) resultBox.className = "result-box already";
+        if (statusDisplay) {
+          statusDisplay.textContent = "🟠 เคย Check-in ไปแล้ว!";
+          statusDisplay.className = "result-status warn";
+        }
+        if (nameDisplay) nameDisplay.textContent = attendeeName;
+        if (infoDisplay) infoDisplay.textContent = `รหัสผู้เข้าร่วม: ${id}`;
+        
+        if (resultBox) resultBox.classList.add('flash-success');
+        
+        playSuccessSound(); // 🔊 เสียง "ติ๊ด" ทำงานเช่นกัน
+      }
+
+      // หน่วงเวลา 2 วินาทีเพื่อล้างเอฟเฟกต์สีวาบ เตรียมพร้อมสำหรับคนต่อไป
+      setTimeout(() => {
+        if (resultBox) resultBox.classList.remove('flash-success');
+      }, 2000);
+
+    } catch (error) {
+      console.error("สแกanพัง:", error);
+      // ถ้าระบบพังจริงๆ ให้แสดงตัวแดงเตือนในช่องสถานะ
+      const statusDisplay = document.getElementById('res-status');
+      const nameDisplay = document.getElementById('res-name');
+      
+      if (statusDisplay) {
+        statusDisplay.textContent = "🔴 ไม่สามารถเชื่อมต่อระบบได้";
+        statusDisplay.style.color = "#dc3545";
+      }
+      if (nameDisplay) {
+        nameDisplay.textContent = "กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตหรือติดต่อผู้ดูแลระบบ";
+      }
+    }
+}
+
+  //  UI HELPERS
+  function showResult(cls, status, sCls, name, info, showTime, time='') {
+    const box = document.getElementById('result-box');
+    box.className = 'result-box ' + cls;
+    document.getElementById('res-status').className   = 'result-status ' + sCls;
+    document.getElementById('res-status').textContent = status;
+    document.getElementById('res-name').textContent   = name;
+    document.getElementById('res-info').innerHTML     = info;
+    const t = document.getElementById('res-time');
+    t.style.display = showTime ? 'block' : 'none';
+    t.textContent   = time;
+  }
+
+  function addHistory(name, label, type, time) {
+    scanHistory.unshift({name,label,type,time});
+    if (scanHistory.length > 5) scanHistory.pop();
+    document.getElementById('history-list').innerHTML = scanHistory.map(h => `
+      <div class="hist-item">
+        <div>
+          <div style="font-size:13px;font-weight:500">${h.name}</div>
+          <div style="font-size:11px;color:#a0aec0">${h.time}</div>
+        </div>
+        <span class="badge badge-${h.type}">${h.label}</span>
+      </div>`).join('');
+  }
+
+  function manualCheckin() {
+    const inp = document.getElementById('manual-id');
+    processCheckIn(inp.value); inp.value = '';
+  }
+
+  function setStatus(msg) {
+    document.getElementById('status-bar').textContent = msg;
+  }
+
+  window.addEventListener('beforeunload', stopCamera);
+</script>
+</body>
+</html>

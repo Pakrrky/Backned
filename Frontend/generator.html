@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Generator — Event Check-in</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f4f8; color: #1a1a2e; min-height: 100vh; }
+    nav { background: #0C447C; padding: 0 2rem; display: flex; align-items: center; gap: 0; }
+    nav .brand { color: #fff; font-size: 16px; font-weight: 600; padding: 16px 0; margin-right: 2rem; white-space: nowrap; }
+    nav a { color: rgba(255,255,255,0.7); text-decoration: none; padding: 18px 16px; font-size: 14px; transition: all 0.2s; border-bottom: 3px solid transparent; }
+    nav a:hover { color: #fff; }
+    nav a.active { color: #fff; border-bottom-color: #5DCAA5; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+    h1 { font-size: 22px; font-weight: 600; margin-bottom: 1.5rem; color: #0C447C; display: flex; align-items: center; gap: 8px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .card-title { font-size: 15px; font-weight: 600; color: #0C447C; margin-bottom: 1.2rem; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 8px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 13px; font-weight: 500; color: #4a5568; margin-bottom: 5px; }
+    label span.required { color: #e53e3e; margin-left: 2px; }
+    input[type="text"], input[type="email"], input[type="tel"] { width: 100%; padding: 9px 12px; font-size: 14px; border: 1px solid #cbd5e0; border-radius: 8px; color: #1a1a2e; background: #fff; outline: none; transition: border 0.2s, box-shadow 0.2s; }
+    input:focus { border-color: #185FA5; box-shadow: 0 0 0 3px rgba(24,95,165,0.12); }
+    .error-text { color: #c53030; font-size: 12px; margin-top: 4px; display: none; }
+    .btn-row { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+    .btn { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid #cbd5e0; background: #fff; color: #2d3748; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn:hover { background: #f7fafc; transform: translateY(-1px); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: #185FA5; color: #fff; border-color: #185FA5; }
+    .btn-primary:hover { background: #0C447C; border-color: #0C447C; }
+    .btn-success { background: #0F6E56; color: #fff; border-color: #0F6E56; }
+    .btn-success:hover { background: #085041; }
+    .qr-placeholder { text-align: center; padding: 2.5rem 1rem; color: #a0aec0; }
+    .qr-placeholder svg { width: 64px; height: 64px; opacity: 0.35; }
+    .qr-placeholder p { margin-top: 12px; font-size: 14px; }
+    #qr-output { display: none; text-align: center; }
+    #qr-canvas-wrap { display: inline-block; padding: 12px; border: 2px solid #e2e8f0; border-radius: 12px; background: #fff; }
+    #qr-name { font-size: 17px; font-weight: 600; margin-top: 14px; color: #0C447C; }
+    #qr-id { font-size: 13px; color: #718096; font-family: monospace; margin-top: 4px; }
+    #qr-email-show { font-size: 12px; color: #a0aec0; margin-top: 2px; }
+    .reg-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f7fafc; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e2e8f0; }
+    .reg-name { font-weight: 500; font-size: 14px; color: #2d3748; }
+    .reg-meta { font-size: 12px; color: #718096; margin-top: 2px; }
+    .badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+    .badge-wait { background: #FAEEDA; color: #633806; }
+    .badge-done { background: #E1F5EE; color: #085041; }
+    .empty-state { text-align: center; padding: 2rem; color: #a0aec0; font-size: 14px; }
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #0F6E56; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 500; box-shadow: 0 4px 16px rgba(0,0,0,0.15); opacity: 0; transition: opacity 0.3s; z-index: 999; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">🎟 Event Check-in</div>
+  <a href="generator.html" class="active">QR Generator</a>
+  <a href="scanner.html">QR Scanner</a>
+  <a href="data.html">ข้อมูล Check-in</a>
+</nav>
+
+<div class="container">
+  <h1>
+    <svg xmlns="http://www.w3.org/2000/svg" 
+    width="24" 
+    height="24" 
+    fill="none" 
+    stroke="currentColor" 
+    stroke-width="2" 
+    viewBox="0 0 24 24">
+    <rect x="3" y="3" width="7" height="7"/>
+    <rect x="14" y="3" width="7" height="7"/>
+    <rect x="3" y="14" width="7" height="7"/>
+    <path d="M14 14h.01M18 14h3M14 18v3M18 18h3v3"/>
+  </svg>
+    QR Code Generator
+  </h1>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-title">ลงทะเบียนผู้เข้าร่วมงาน</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>ชื่อ <span class="required">*</span></label>
+          <input id="g-fname" type="text" placeholder="สมชาย" />
+        </div>
+        <div class="form-group">
+          <label>นามสกุล <span class="required">*</span></label>
+          <input id="g-lname" type="text" placeholder="ใจดี" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>อีเมล <span class="required">*</span></label>
+        <input id="g-email" type="email" placeholder="example@email.com" />
+      </div>
+      <div class="form-group">
+        <label>เบอร์โทรศัพท์ <span class="required">*</span></label>
+        <input id="g-phone" 
+        type="tel" 
+        class="form-control" 
+        placeholder="08X-XXX-XXXX"
+        maxlength="10" 
+        oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)" />
+      </div>
+      <div class="form-group">
+        <label>ที่อยู่ (เลือกตามลำดับ) <span class="required">*</span></label>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px;">
+  <select id="g-province" class="form-control" onchange="updateAmphoe()">
+    <option value="">เลือกจังหวัด...</option>
+  </select>
+  
+  <select id="g-amphoe" class="form-control" onchange="updateTambon()" disabled>
+    <option value="">เลือกเขต/อำเภอ...</option>
+  </select>
+  
+  <select id="g-tambon" class="form-control" onchange="updateZipcode()" disabled>
+    <option value="">เลือกแขวง/ตำบล...</option>
+  </select>
+  
+  <input id="g-zipcode" type="text" class="form-control" placeholder="รหัสไปรษณีย์" readonly />
+  </div>
+  <div id="gen-error" style="color: red; display: none; font-size: 14px; margin-bottom: 10px;"></div>
+
+  <div style="display: flex; gap: 10px; margin-top: 15px;">
+      <button class="btn btn-primary" onclick="generateQR()">สร้าง QR Code</button>
+      <button class="btn btn-outline" onclick="clearForm()">ล้างข้อมูล</button>
+</div>
+
+    </div> </div> <div class="col-md-6"> <div class="card" style="display:flex; flex-direction:column; align-items:center; justify-content:center;">
+      <div id="qr-placeholder" class="qr-placeholder">
+        <p>กรอกข้อมูลแล้วกด<br>"สร้าง QR Code"</p>
+      </div>
+      <div id="qr-output">
+        <div id="qr-canvas-wrap"></div>
+        <div id="qr-name"></div>
+        <div id="qr-id"></div>
+        <div id="qr-email-show"></div>
+        <div class="btn-row" style="justify-content:center; margin-top:16px;">
+          <button class="btn btn-success" onclick="downloadQR()">บันทึก & ดาวน์โหลด</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:1.5rem;">
+    <div class="card-title">รายชื่อที่ลงทะเบียน (<span id="reg-count">0</span> คน)</div>
+    <div id="reg-list"><div class="empty-state">ยังไม่มีผู้ลงทะเบียน</div></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let thaiData = [];
+  // 1. ดึงข้อมูลที่อยู่ประเทศไทยตอนเปิดเว็บ
+  document.addEventListener('DOMContentLoaded', async () => {
+    try {
+      console.log("⏳ กำลังโหลดข้อมูลจังหวัด...");
+      
+      const res = await fetch('https://raw.githubusercontent.com/kongvut/thai-province-data/master/api/latest/province_with_district_and_sub_district.json');
+      
+      if (!res.ok) throw new Error("ดึงข้อมูลไม่สำเร็จ");
+      
+      thaiData = await res.json();
+      console.log("✅ โหลดข้อมูลสำเร็จ! จำนวนจังหวัด:", thaiData.length);
+      
+      const provSelect = document.getElementById('g-province');
+      
+      // เอาชื่อจังหวัดมาเรียงใส่ช่อง
+      thaiData.forEach(p => {
+        const option = document.createElement('option');
+        option.value = p.name_th;
+        option.textContent = p.name_th;
+        provSelect.appendChild(option);
+      });
+      
+    } catch(err) { 
+      console.error("🔴 โหลดข้อมูลที่อยู่ไม่สำเร็จ:", err); 
+    }
+  });
+
+  // 2. เมื่อเลือกจังหวัด -> ให้แสดงอำเภอ
+  function updateAmphoe() {
+    const provName = document.getElementById('g-province').value;
+    const amphoeSelect = document.getElementById('g-amphoe');
+    const tambonSelect = document.getElementById('g-tambon');
+    const zipInput = document.getElementById('g-zipcode');
+    
+    // ล้างค่าเก่าทิ้งก่อน
+    amphoeSelect.innerHTML = '<option value="">เลือกเขต/อำเภอ...</option>';
+    tambonSelect.innerHTML = '<option value="">เลือกแขวง/ตำบล...</option>';
+    zipInput.value = '';
+    amphoeSelect.disabled = true;
+    tambonSelect.disabled = true;
+
+    if (!provName) return;
+
+    const provData = thaiData.find(p => p.name_th === provName);
+    const districts = provData.districts || provData.district || provData.amphure || [];
+    districts.forEach(a => {
+      amphoeSelect.innerHTML += `<option value="${a.name_th}">${a.name_th}</option>`;
+    });
+    amphoeSelect.disabled = false;
+  }
+
+  // 3. เมื่อเลือกอำเภอ -> ให้แสดงตำบล
+  function updateTambon() {
+    const provName = document.getElementById('g-province').value;
+    const amphoeName = document.getElementById('g-amphoe').value;
+    const tambonSelect = document.getElementById('g-tambon');
+    const zipInput = document.getElementById('g-zipcode');
+    
+    tambonSelect.innerHTML = '<option value="">เลือกแขวง/ตำบล...</option>';
+    zipInput.value = '';
+    tambonSelect.disabled = true;
+
+    if (!amphoeName) return;
+
+    const provData = thaiData.find(p => p.name_th === provName);
+    const districts = provData.districts || provData.district || provData.amphure || [];
+    const amphoeData = districts.find(a => a.name_th === amphoeName);
+    const subDistricts = amphoeData.sub_districts || amphoeData.sub_district || amphoeData.tambon || [];
+    
+    subDistricts.forEach(t => {
+      // แอบฝังรหัสไปรษณีย์ไว้ในค่า value ด้วยเลย จะได้ดึงง่ายๆ
+      tambonSelect.innerHTML += `<option value="${t.name_th}" data-zip="${t.zip_code}">${t.name_th}</option>`;
+    });
+    tambonSelect.disabled = false; // ปลดล็อกช่องตำบล
+  }
+
+  // 4. เมื่อเลือกตำบล -> ให้แสดงรหัสไปรษณีย์
+  function updateZipcode() {
+    const tambonSelect = document.getElementById('g-tambon');
+    const zipInput = document.getElementById('g-zipcode');
+    
+    if (!tambonSelect.value) {
+      zipInput.value = '';
+      return;
+    }
+    
+    // ดึงรหัสไปรษณีย์ที่แอบฝังไว้ออกมาโชว์
+    const selectedOption = tambonSelect.options[tambonSelect.selectedIndex];
+    zipInput.value = selectedOption.getAttribute('data-zip');
+  }
+
+  // API URL
+  const API = 'https://flock-trickery-evacuee.ngrok-free.dev/api';
+  let currentQR = null;
+
+  async function generateQR() {
+    const fname  = document.getElementById('g-fname').value.trim();
+    const lname  = document.getElementById('g-lname').value.trim();
+    const email  = document.getElementById('g-email').value.trim();
+    const phone  = document.getElementById('g-phone').value.trim();
+
+    //ส่วนของที่อยู่
+    const province = document.getElementById('g-province').value;
+    const amphoe   = document.getElementById('g-amphoe').value;
+    const tambon   = document.getElementById('g-tambon').value;
+    const zipcode  = document.getElementById('g-zipcode').value;
+
+    const errEl  = document.getElementById('gen-error');
+
+    if (!fname || !lname || !email || !phone || !province || !amphoe || !tambon || !zipcode) {
+      errEl.textContent = '⚠ กรุณากรอกข้อมูลให้ครบ';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    if (phone.length !== 10) {
+      errEl.textContent = '⚠ กรุณากรอกเบอร์โทรศัพท์ให้ครบ 10 หลัก';
+      errEl.style.display = 'block';
+      return;
+    }
+    try {
+      // 1. ดึงรายชื่อทั้งหมดจากฐานข้อมูลมาดูก่อน
+      const checkRes = await fetch(`${API}/attendees`, {
+        method: 'GET',
+        headers: { 'ngrok-skip-browser-warning': 'true' }
+      });
+      const existingAttendees = await checkRes.json();
+
+      // 2. ค้นหาว่ามีใครใช้อีเมล หรือ เบอร์โทร นี้ไปแล้วหรือยัง
+      const inputEmail = email.toLowerCase();
+      const inputPhone = phone.trim();
+      const isDuplicate = existingAttendees.find(person => {
+        const pEmail = person.email ? person.email.toLowerCase() : '';
+        const pPhone = person.phone ? person.phone.trim() : '';
+        return pEmail === inputEmail || pPhone === inputPhone;
+      });
+
+      if (isDuplicate) {
+        errEl.textContent = '⚠ ข้อมูลซ้ำ! อีเมลหรือเบอร์โทรศัพท์นี้ลงทะเบียนไปแล้ว';
+        errEl.style.display = 'block';
+        return; // สั่งเบรก! ไม่ให้สร้าง QR Code และไม่ส่งข้อมูลไปบันทึก
+      }
+    } catch(err) {
+      console.error("เช็คข้อมูลซ้ำไม่ได้:", err);
+      errEl.textContent = '⚠ ระบบตรวจสอบข้อมูลมีปัญหา กรุณาลองใหม่อีกครั้ง';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    errEl.style.display = 'none';
+    const fullAddress = `ต.${tambon} อ.${amphoe} จ.${province} ${zipcode}`;
+
+    try {
+      const response = await fetch(`${API}/attendees`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json',
+                    'ngrok-skip-browser-warning': 'true' },
+        body: JSON.stringify({ fname, lname, email, phone, addr: fullAddress })
+      });
+      if (!response.ok) throw new Error('บันทึกข้อมูลไม่สำเร็จ');
+      currentQR = await response.json();
+
+      const wrap = document.getElementById('qr-canvas-wrap');
+      wrap.innerHTML = '';
+      new QRCode(wrap, { 
+        text: currentQR.id, 
+        width: 200, 
+        height: 200, 
+        colorDark: '#000000', 
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H });
+
+      document.getElementById('qr-name').textContent = currentQR.fname + ' ' + currentQR.lname;
+      document.getElementById('qr-id').textContent = currentQR.id;
+      document.getElementById('qr-email-show').textContent = currentQR.email;
+      document.getElementById('qr-placeholder').style.display = 'none';
+      document.getElementById('qr-output').style.display = 'block';
+      updateRegList();
+    } catch (err) {
+      errEl.textContent = '⚠ ' + err.message;
+      errEl.style.display = 'block';
+    }
+  }
+
+  function downloadQR() {
+    // 1. ดึงข้อมูล ID และชื่อจากที่โชว์อยู่บนหน้าเว็บมาตั้งเป็นชื่อไฟล์
+    const id = document.getElementById('qr-id').textContent.trim();
+    const name = document.getElementById('qr-name').textContent.trim();
+
+    // 2. 🌟 แก้จุดบั๊ก: เปลี่ยนให้ควานหากล่องภาพคิวอาร์โค้ดให้ถูกชื่อ
+    const qrCanvas = document.querySelector('#qr-canvas-wrap canvas');
+    
+    if (!qrCanvas) {
+      alert('⚠ ไม่พบภาพ QR Code กรุณากดสร้างใหม่อีกครั้งครับ');
+      return;
+    }
+
+    // 3. สร้างขอบขาว 30 พิกเซล (สำหรับนำไปปรินต์ริสต์แบนด์)
+    const padding = 30; 
+    const printCanvas = document.createElement('canvas');
+    printCanvas.width = qrCanvas.width + (padding * 2);
+    printCanvas.height = qrCanvas.height + (padding * 2);
+    
+    const ctx = printCanvas.getContext('2d');
+
+    // 4. เทสีพื้นหลังเป็นสีขาวสนิท (แก้ปัญหาพื้นใส)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, printCanvas.width, printCanvas.height);
+
+    // 5. วางรูป QR Code ลงไปตรงกลาง
+    ctx.drawImage(qrCanvas, padding, padding);
+
+    // 6. สั่งดาวน์โหลดเป็นไฟล์ PNG
+    const link = document.createElement('a');
+    link.download = `Wristband_${id}_${name}.png`; // ชื่อไฟล์จะออกมาเป็น Wristband_EVT-00007_น้ำขิง เจิด.png
+    link.href = printCanvas.toDataURL('image/png');
+    link.click();
+  }
+
+  function clearForm() {
+    ['g-fname', 'g-lname', 'g-email', 'g-phone', 'g-province', 'g-zipcode'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+
+    // 🌟 2. คืนค่าเริ่มต้นให้ช่องอำเภอและตำบล (รีเซ็ตคำและล็อคช่อง)
+    const amphoeSelect = document.getElementById('g-amphoe');
+    amphoeSelect.innerHTML = '<option value="">เลือกเขต/อำเภอ...</option>';
+    amphoeSelect.disabled = true;
+
+    const tambonSelect = document.getElementById('g-tambon');
+    tambonSelect.innerHTML = '<option value="">เลือกแขวง/ตำบล...</option>';
+    tambonSelect.disabled = true;
+
+    document.getElementById('gen-error').style.display = 'none';
+    document.getElementById('qr-placeholder').style.display = 'block';
+    document.getElementById('qr-output').style.display = 'none';
+    currentQR = null;
+  }
+
+  async function updateRegList() {
+    const el = document.getElementById('reg-list');
+    const cnt = document.getElementById('reg-count');
+    try {
+      const response = await fetch(`${API}/attendees`, {
+        headers: {
+          'ngrok-skip-browser-warning': 'true'
+        }
+      });
+      const db = await response.json();
+      cnt.textContent = db.length;
+      if (db.length === 0) { el.innerHTML = '<div class="empty-state">ยังไม่มีผู้ลงทะเบียน</div>'; return; }
+      el.innerHTML = db.slice().reverse().map(r => `
+        <div class="reg-item">
+          <div>
+            <div class="reg-name">${r.fname} ${r.lname} <span style="font-family:monospace; color:#718096;">${r.id}</span></div>
+            <div class="reg-meta">${r.email} · ${r.phone}</div>
+          </div>
+          <span class="badge ${r.checkedIn ? 'badge-done' : 'badge-wait'}">${r.checkedIn ? '✓ Check-in' : '⏳ รอ'}</span>
+        </div>`).join('');
+    } catch (err) { el.innerHTML = '<div class="empty-state" style="color:red;">เชื่อมต่อฐานข้อมูลไม่ได้</div>'; }
+  }
+  updateRegList();
+</script>
+</body>
+</html>

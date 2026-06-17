@@ -1,0 +1,6 @@
+//รัน terminal สำหรับ Backend
+python -m uvicorn main:app --reload //รันระบบหลังบ้าน
+
+// รัน terminal Backend for ngrok
+ngrok http --domain=flock-trickery-evacuee.ngrok-free.dev 8000
+
